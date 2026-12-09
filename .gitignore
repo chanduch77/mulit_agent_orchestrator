@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+
+# Node (apps/web, packages/ui - phase 4)
+node_modules/
+.next/
+
+# Local data
+prototype/data/
+prototype/cagr_summary.csv
+cdk.out/
+.DS_Store

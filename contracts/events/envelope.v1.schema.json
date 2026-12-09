@@ -1,0 +1,47 @@
+{
+  "$id": "https://contracts.local/events/envelope.v1.schema.json",
+  "additionalProperties": false,
+  "description": "Every event on SNS/SQS has this shape. `type` is e.g. 'prices.updated'; `version` bumps on\nbreaking payload changes (consumers must ignore versions they don't understand).",
+  "properties": {
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "type": {
+      "title": "Type",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "type",
+    "source",
+    "payload"
+  ],
+  "title": "EventEnvelope",
+  "type": "object"
+}

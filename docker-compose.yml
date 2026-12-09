@@ -1,0 +1,93 @@
+# Local stack. Start with:  make up   (generates .env with random local passwords on first run)
+# Host ports: gateway 8000 · postgres 5433 (5432 is often taken by a local install) · redis 6379
+#             localstack 4566 · jaeger UI 16686 · otel collector 4318
+name: ai-analyst
+
+x-service-env: &service-env
+  ENVIRONMENT: local
+  LOG_LEVEL: INFO
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  AWS_REGION: us-east-1
+  AWS_ENDPOINT_URL: http://localstack:4566
+  AWS_ACCESS_KEY_ID: test        # LocalStack accepts any credentials
+  AWS_SECRET_ACCESS_KEY: test
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: analyst
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?run make env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?run make env}
+      # one login role + schema per service (see infra/postgres/init/01-service-schemas.sh)
+      MARKET_DB_PASSWORD: ${MARKET_DB_PASSWORD:?run make env}
+      FUNDAMENTALS_DB_PASSWORD: ${FUNDAMENTALS_DB_PASSWORD:?run make env}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?run make env}
+      VALIDATION_DB_PASSWORD: ${VALIDATION_DB_PASSWORD:?run make env}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?run make env}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?run make env}
+    ports: ["5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d analyst"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  localstack:
+    image: localstack/localstack:4
+    environment:
+      SERVICES: sns,sqs,s3,secretsmanager
+      AWS_DEFAULT_REGION: us-east-1
+    ports: ["4566:4566"]
+    volumes:
+      - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sns list-topics | grep -q validation-completed"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["16686:16686"]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infra/otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    ports: ["4318:4318"]
+    depends_on: [jaeger]
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    environment:
+      <<: *service-env
+      SERVICE_NAME: gateway
+      REDIS_URL: redis://redis:6379/0
+      AUTH_DISABLED: "true"           # local only; the settings refuse this outside local/test
+      RATE_LIMIT_PER_MINUTE: "600"
+      CORS_ORIGINS: '["http://localhost:3000"]'
+    ports: ["8000:8000"]
+    depends_on:
+      redis: {condition: service_healthy}
+      otel-collector: {condition: service_started}
+
+volumes:
+  pgdata:

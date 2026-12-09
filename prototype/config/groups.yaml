@@ -1,0 +1,33 @@
+# Company groups for the dashboards. Edit freely, then run:  python -m cagr refresh
+#
+# A group is either a plain list of tickers, or a mapping with `tickers` and an optional
+# `description`. Use Yahoo Finance symbols (TCS.NS for NSE, 7203.T for Tokyo, ...).
+# US tickers get fundamentals from SEC EDGAR (10+ years); others fall back to Yahoo (~4 years,
+# so only 3-year fundamental CAGRs). TSR comes from Yahoo dividend-adjusted prices for all.
+
+settings:
+  db_path: data/market.duckdb
+  cagr_years: [3, 5, 10]
+  # Benchmarks are fetched like any ticker. ^SP500TR is the S&P 500 *total return* index
+  # (dividends reinvested) - the fair comparison for TSR. ^GSPC is the price-only index.
+  # If FRED_API_KEY is set, FRED:SP500 (price-only, last 10 years) is added automatically.
+  benchmarks: ["^SP500TR", "^GSPC"]
+  default_benchmark: "^SP500TR"
+  cache_ttl_hours:
+    prices: 24          # re-download prices at most once a day
+    fundamentals: 168   # annual statements change rarely: once a week
+  llm:
+    model: claude-opus-5-5
+    effort: medium
+    max_rows: 1000
+
+groups:
+  US Big Tech:
+    description: Mega-cap US technology platforms
+    tickers: [AAPL, MSFT, NVDA, GOOGL, AMZN, META]
+  Indian IT:
+    description: Indian IT services majors (NSE listings, INR)
+    tickers: [TCS.NS, INFY.NS, WIPRO.NS, HCLTECH.NS]
+  US Banks:
+    description: Largest US banks by assets
+    tickers: [JPM, BAC, WFC, C, GS, MS]

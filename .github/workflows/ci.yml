@@ -1,0 +1,100 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev, qa, prod]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    # Build/test only what changed. py-common changes fan out to every Python service.
+    runs-on: ubuntu-latest
+    outputs:
+      py-common: ${{ steps.filter.outputs.py-common }}
+      gateway: ${{ steps.filter.outputs.gateway }}
+      infra-local: ${{ steps.filter.outputs.infra-local }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            py-common:
+              - 'packages/py-common/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'contracts/events/**'
+            gateway:
+              - 'services/gateway/**'
+              - 'packages/py-common/**'
+              - 'contracts/openapi/gateway.*'
+              - 'pyproject.toml'
+              - 'uv.lock'
+            infra-local:
+              - 'docker-compose.yml'
+              - 'infra/postgres/**'
+              - 'infra/localstack/**'
+              - 'infra/otel/**'
+              - 'services/gateway/**'
+              - 'packages/py-common/**'
+              - 'tests/integration/**'
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-packages --frozen
+      - run: uv run ruff check .
+      - run: uv run mypy packages/py-common/src services/gateway/src packages/py-common/tests services/gateway/tests tests scripts
+      - name: contracts are up to date
+        run: |
+          uv run python scripts/export_contracts.py
+          git diff --exit-code contracts/
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  py-common:
+    needs: changes
+    if: needs.changes.outputs.py-common == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-packages --frozen
+      - run: uv run pytest packages/py-common
+
+  gateway:
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-packages --frozen
+      - run: uv run pytest services/gateway
+      - run: docker build -f services/gateway/Dockerfile -t gateway:ci .
+
+  integration:
+    needs: changes
+    if: needs.changes.outputs.infra-local == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-packages --frozen
+      - run: ./scripts/gen-env.sh
+      - run: docker compose up -d --build --wait
+      - run: uv run pytest -m integration tests/integration
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

@@ -1,0 +1,14 @@
+# Runtime
+pandas>=2.2
+requests>=2.32
+yfinance>=1.0
+duckdb>=1.1
+pyyaml>=6.0
+pydantic>=2.7
+python-dotenv>=1.0
+streamlit>=1.40
+plotly>=5.24
+anthropic>=2.0
+
+# Tests
+pytest>=8.0

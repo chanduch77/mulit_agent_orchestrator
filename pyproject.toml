@@ -1,0 +1,52 @@
+[project]
+name = "ai-financial-analyst"
+version = "0.1.0"
+description = "AI Financial Analyst monorepo (see docs/PROJECT_SPEC.md)"
+requires-python = ">=3.12,<3.13"
+
+[tool.uv.workspace]
+members = ["packages/py-common", "services/gateway"]
+
+[tool.uv.sources]
+py-common = { workspace = true }
+gateway = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "fakeredis>=2.26",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["prototype"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "BLE", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101"]  # asserts are fine in tests
+
+[tool.ruff.lint.isort]
+known-first-party = ["py_common", "gateway"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["prototype/", "build/"]
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*", "fakeredis.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["integration: needs the docker-compose stack (make up)"]
+addopts = "-m 'not integration'"
