@@ -31,3 +31,6 @@ groups:
   US Banks:
     description: Largest US banks by assets
     tickers: [JPM, BAC, WFC, C, GS, MS]
+  US Fashion & Luxury:
+    description: Tapestry (Coach, Kate Spade) and US-listed fashion/luxury peers
+    tickers: [TPR, CPRI, RL, PVH]

@@ -390,6 +390,7 @@ Infrastructure as code with AWS CDK (Python). Separate `dev` and `prod` stacks. 
 1. **Foundation** — monorepo layout, `packages/py-common`, docker-compose (Postgres, Redis, LocalStack), gateway skeleton, OpenTelemetry wiring, CI.
 2. **Data services** — market-data, fundamentals, analytics, validation services with their schemas, providers (FMP, SEC EDGAR), ingestion worker and events. Unit + contract tests; every metric and validation rule checked against hand-calculated numbers.
 3. **Agent service** — tools calling the services; correct text answers to a test set of prompts; streamed progress events.
+   - **R1–R6 — Document intelligence (agentic RAG)** — see [RAG_SPEC.md](RAG_SPEC.md); runs after phase 3.
 4. **Design system + frontend** — `packages/ui` tokens and components in Storybook, then Home and Analysis workspace with the signature motion moments; dashboard service and spec rendering.
 5. **Filings + narrative + remaining screens** — agent explains *why* numbers moved; Company detail, Compare, Saved analyses, Data quality explorer.
 6. **AWS hardening** — CDK stacks (ECS per service, RDS Multi-AZ + Proxy, SNS/SQS, Cognito, Secrets Manager), dashboards and alarms, cost limits, 50-question evaluation set rerun on every change.

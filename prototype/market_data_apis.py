@@ -29,7 +29,10 @@ import requests
 try:  # pick up SEC_USER_AGENT / API keys from a local .env before reading them below
     from dotenv import load_dotenv
 
-    load_dotenv()
+    from pathlib import Path
+
+    load_dotenv()  # prototype/.env (if any) wins
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")  # then the repo-root .env
 except ImportError:
     pass
 
