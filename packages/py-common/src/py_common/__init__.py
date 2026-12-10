@@ -10,6 +10,8 @@ Modules
   outbox       transactional outbox table, relay to SNS, idempotent consumer dedupe
   http         resilient HTTP client: timeouts, retries with backoff, circuit breaker
   health       /healthz and /readyz router
+  migrate      forward-only SQL migrations per service schema
+  background   outbox relay loop + SQS consumer loop for a service's lifespan
 """
 
 __version__ = "0.1.0"

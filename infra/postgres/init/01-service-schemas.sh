@@ -12,6 +12,7 @@ declare -A SERVICES=(
   [validation]="svc_validation:${VALIDATION_DB_PASSWORD}"
   [agent]="svc_agent:${AGENT_DB_PASSWORD}"
   [dashboard]="svc_dashboard:${DASHBOARD_DB_PASSWORD}"
+  [documents]="svc_documents:${DOCUMENTS_DB_PASSWORD}"
 )
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-SQL
@@ -32,3 +33,10 @@ for schema in "${!SERVICES[@]}"; do
 SQL
   echo "created schema ${schema} owned by ${role}"
 done
+
+# pgvector for the documents service (RAG). Extensions need a superuser, so the admin installs it
+# into the documents schema; svc_documents (search_path=documents) then uses the vector type.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-SQL
+  CREATE EXTENSION IF NOT EXISTS vector SCHEMA documents;
+SQL
+echo "installed pgvector into schema documents"

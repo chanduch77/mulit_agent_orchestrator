@@ -1,6 +1,7 @@
 # Local stack. Start with:  make up   (generates .env with random local passwords on first run)
-# Host ports: gateway 8000 · postgres 5433 (5432 is often taken by a local install) · redis 6379
-#             localstack 4566 · jaeger UI 16686 · otel collector 4318
+# Host ports: console 8502 · gateway 8000 · market-data 8001 · fundamentals 8002 · analytics 8003
+#             documents 8005 · agent 8006 · postgres 5433 (5432 is often taken by a local install)
+#             redis 6379 · localstack 4566 · jaeger UI 16686 · otel collector 4318
 name: ai-analyst
 
 x-service-env: &service-env
@@ -11,10 +12,19 @@ x-service-env: &service-env
   AWS_ENDPOINT_URL: http://localstack:4566
   AWS_ACCESS_KEY_ID: test        # LocalStack accepts any credentials
   AWS_SECRET_ACCESS_KEY: test
+  # LocalStack's fixed local account id; on AWS this comes from the CDK stack outputs
+  SNS_TOPIC_ARN_PREFIX: "arn:aws:sns:us-east-1:000000000000:"
+
+x-python-service: &python-service
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+    localstack: {condition: service_healthy}
+    otel-collector: {condition: service_started}
 
 services:
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16   # PostgreSQL 16 + pgvector (RDS supports the vector extension)
     environment:
       POSTGRES_DB: analyst
       POSTGRES_USER: ${POSTGRES_ADMIN_USER:?run make env}
@@ -26,6 +36,7 @@ services:
       VALIDATION_DB_PASSWORD: ${VALIDATION_DB_PASSWORD:?run make env}
       AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?run make env}
       DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?run make env}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:?run make env}
     ports: ["5433:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -54,7 +65,7 @@ services:
     volumes:
       - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "awslocal sns list-topics | grep -q validation-completed"]
+      test: ["CMD-SHELL", "awslocal s3 ls | grep -q documents"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -83,11 +94,145 @@ services:
       REDIS_URL: redis://redis:6379/0
       AUTH_DISABLED: "true"           # local only; the settings refuse this outside local/test
       RATE_LIMIT_PER_MINUTE: "600"
-      CORS_ORIGINS: '["http://localhost:3000"]'
+      CORS_ORIGINS: '["http://localhost:3000", "http://localhost:8502"]'
     ports: ["8000:8000"]
     depends_on:
       redis: {condition: service_healthy}
       otel-collector: {condition: service_started}
 
+  market-data:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: market-data}}
+    image: ai-analyst/market-data:local
+    command: ["uvicorn", "market_data.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: market-data
+      DATABASE_URL: postgresql://svc_market_data:${MARKET_DB_PASSWORD}@postgres:5432/analyst
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      MASSIVE_API_KEY: ${MASSIVE_API_KEY:-}
+      TIINGO_API_KEY: ${TIINGO_API_KEY:-}
+    ports: ["8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  fundamentals:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: fundamentals}}
+    image: ai-analyst/fundamentals:local
+    command: ["uvicorn", "fundamentals.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8002", "--no-access-log"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: fundamentals
+      DATABASE_URL: postgresql://svc_fundamentals:${FUNDAMENTALS_DB_PASSWORD}@postgres:5432/analyst
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      MARKET_DATA_URL: http://market-data:8001
+    ports: ["8002:8002"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  analytics:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: analytics}}
+    image: ai-analyst/analytics:local
+    command: ["uvicorn", "analytics.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8003", "--no-access-log"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: analytics
+      DATABASE_URL: postgresql://svc_analytics:${ANALYTICS_DB_PASSWORD}@postgres:5432/analyst
+      MARKET_DATA_URL: http://market-data:8001
+      FUNDAMENTALS_URL: http://fundamentals:8002
+      EVENTS_QUEUE: analytics-events
+    ports: ["8003:8003"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  documents:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: documents}}
+    image: ai-analyst/documents:local
+    command: ["uvicorn", "documents.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8005", "--no-access-log"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: documents
+      DATABASE_URL: postgresql://svc_documents:${DOCUMENTS_DB_PASSWORD}@postgres:5432/analyst
+      MARKET_DATA_URL: http://market-data:8001
+      MODEL_CACHE_DIR: /models
+    ports: ["8005:8005"]
+    volumes: ["models:/models"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8005/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+
+  documents-worker:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: documents}}
+    image: ai-analyst/documents:local
+    command: ["documents-worker"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: documents
+      DATABASE_URL: postgresql://svc_documents:${DOCUMENTS_DB_PASSWORD}@postgres:5432/analyst
+      MARKET_DATA_URL: http://market-data:8001
+      MODEL_CACHE_DIR: /models
+      EVENTS_QUEUE: documents-events
+    volumes: ["models:/models"]
+
+  agent:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: agent}}
+    image: ai-analyst/agent:local
+    command: ["uvicorn", "agent.main:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8006", "--no-access-log"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: agent
+      DATABASE_URL: postgresql://svc_agent:${AGENT_DB_PASSWORD}@postgres:5432/analyst
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MARKET_DATA_URL: http://market-data:8001
+      FUNDAMENTALS_URL: http://fundamentals:8002
+      ANALYTICS_URL: http://analytics:8003
+      DOCUMENTS_URL: http://documents:8005
+    ports: ["8006:8006"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8006/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  ingestion-worker:
+    <<: *python-service
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: ingestion-worker}}
+    image: ai-analyst/ingestion-worker:local
+    command: ["ingestion-worker"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: ingestion-worker
+      MARKET_DATA_URL: http://market-data:8001
+      FUNDAMENTALS_URL: http://fundamentals:8002
+
+  console:
+    build: {context: ., dockerfile: infra/docker/python-service.Dockerfile, args: {PACKAGE: console}}
+    image: ai-analyst/console:local
+    restart: unless-stopped
+    command: ["streamlit", "run", "apps/console/app.py", "--server.port", "8502", "--server.address", "0.0.0.0",
+              "--server.headless", "true", "--browser.gatherUsageStats", "false", "--server.maxUploadSize", "100"]
+    environment:
+      GATEWAY_URL: http://gateway:8000
+    ports: ["8502:8502"]
+    depends_on:
+      gateway: {condition: service_healthy}
+
 volumes:
   pgdata:
+  models:

@@ -18,6 +18,13 @@ class GatewaySettings(ServiceSettings):
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
+    # downstream services (docker-compose service names locally; Cloud Map names on AWS)
+    agent_url: str = "http://agent:8006"
+    documents_url: str = "http://documents:8005"
+    market_data_url: str = "http://market-data:8001"
+    fundamentals_url: str = "http://fundamentals:8002"
+    analytics_url: str = "http://analytics:8003"
+
     @model_validator(mode="after")
     def _auth_guard(self) -> GatewaySettings:
         if self.auth_disabled and self.environment not in ("local", "test"):

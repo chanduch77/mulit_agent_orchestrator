@@ -1,5 +1,4 @@
-"""Gateway: the only public service. Phase 1 = skeleton (health, auth, rate limit, SSE demo, tracing).
-Routes to the downstream services are added as those services land (phase 2+)."""
+"""Gateway: the only public service - auth, rate limit, tracing, and routes to the services."""
 from __future__ import annotations
 
 import asyncio
@@ -18,9 +17,11 @@ from redis.asyncio import Redis
 
 from gateway.auth import JwtVerifier, Principal
 from gateway.ratelimit import RateLimiter, rate_limited
+from gateway.routes import make_router
 from gateway.settings import GatewaySettings
 from py_common.correlation import CorrelationIdMiddleware, get_correlation_id
 from py_common.health import health_router
+from py_common.http import ServiceClient
 from py_common.logging import configure_logging
 from py_common.telemetry import setup_telemetry
 
@@ -39,11 +40,21 @@ def create_app(settings: GatewaySettings | None = None, redis: Redis | None = No
     if redis is None and settings.redis_url:
         redis = Redis.from_url(settings.redis_url, decode_responses=True)
 
+    services = {
+        "agent": ServiceClient(settings.agent_url, service="agent", timeout=300, max_attempts=1),
+        "documents": ServiceClient(settings.documents_url, service="documents", timeout=120),
+        "market-data": ServiceClient(settings.market_data_url, service="market-data", timeout=60),
+        "fundamentals": ServiceClient(settings.fundamentals_url, service="fundamentals", timeout=120),
+        "analytics": ServiceClient(settings.analytics_url, service="analytics", timeout=300),
+    }
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("gateway starting", extra={"environment": settings.environment,
                                             "auth_disabled": settings.auth_disabled})
         yield
+        for client in services.values():
+            await client.aclose()
         if redis is not None:
             await redis.aclose()
 
@@ -63,6 +74,8 @@ def create_app(settings: GatewaySettings | None = None, redis: Redis | None = No
                        expose_headers=["X-Correlation-ID"])
     app.add_middleware(CorrelationIdMiddleware)
     app.include_router(health_router(settings.service_name, {"redis": redis_ready}))
+
+    app.include_router(make_router(services))
 
     @app.get("/", include_in_schema=False)
     async def root() -> RedirectResponse:

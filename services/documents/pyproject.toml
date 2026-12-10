@@ -1,0 +1,27 @@
+[project]
+name = "documents"
+version = "0.1.0"
+description = "Document intelligence: PDF upload, parsing, chunking, embeddings (pgvector), hybrid search + rerank"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "py-common",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "python-multipart>=0.0.18",
+    "httpx>=0.28",
+    "pymupdf>=1.25",
+    "fastembed>=0.5",
+]
+
+[project.scripts]
+documents-worker = "documents.worker:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/documents"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"migrations" = "documents/_migrations"

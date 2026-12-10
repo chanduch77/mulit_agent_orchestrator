@@ -5,11 +5,27 @@ description = "AI Financial Analyst monorepo (see docs/PROJECT_SPEC.md)"
 requires-python = ">=3.12,<3.13"
 
 [tool.uv.workspace]
-members = ["packages/py-common", "services/gateway"]
+members = [
+    "packages/py-common",
+    "services/gateway",
+    "services/market-data",
+    "services/fundamentals",
+    "services/analytics",
+    "services/documents",
+    "services/agent",
+    "services/ingestion-worker",
+    "apps/console",
+]
 
 [tool.uv.sources]
 py-common = { workspace = true }
 gateway = { workspace = true }
+market-data = { workspace = true }
+fundamentals = { workspace = true }
+analytics = { workspace = true }
+documents = { workspace = true }
+agent = { workspace = true }
+ingestion-worker = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -21,7 +37,7 @@ dev = [
 ]
 
 [tool.ruff]
-line-length = 110
+line-length = 130
 target-version = "py312"
 extend-exclude = ["prototype"]
 
@@ -30,7 +46,7 @@ select = ["E", "F", "W", "I", "B", "BLE", "UP", "S", "ASYNC", "RUF"]
 ignore = ["S101"]  # asserts are fine in tests
 
 [tool.ruff.lint.isort]
-known-first-party = ["py_common", "gateway"]
+known-first-party = ["py_common", "gateway", "market_data", "fundamentals", "analytics", "documents", "agent", "ingestion_worker"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S105", "S106"]
@@ -42,7 +58,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["prototype/", "build/"]
 
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*", "fakeredis.*"]
+module = ["boto3.*", "botocore.*", "fakeredis.*", "pymupdf.*", "fastembed.*", "streamlit.*", "altair.*", "pandas.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

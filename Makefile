@@ -1,6 +1,6 @@
 UV ?= uv
-PY_SRC := packages/py-common/src services/gateway/src
-PY_ALL := $(PY_SRC) packages/py-common/tests services/gateway/tests tests scripts
+PY_SRC := packages/py-common/src $(wildcard services/*/src)
+PY_ALL := $(PY_SRC) packages/py-common/tests $(wildcard services/*/tests) tests scripts
 
 .PHONY: help setup env up down logs ps lint fmt typecheck test test-int contracts check clean
 

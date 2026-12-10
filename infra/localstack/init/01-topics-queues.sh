@@ -6,7 +6,8 @@ REGION=us-east-1
 ACCOUNT=000000000000   # LocalStack's fixed account id
 
 for topic in analysis-completed prices-updated company-added fundamentals-updated filing-added \
-             metrics-computed validation-completed; do
+             metrics-computed validation-completed \
+             document-uploaded document-ready document-failed document-facts_extracted; do
   awslocal sns create-topic --name "$topic" --region "$REGION" >/dev/null
 done
 
@@ -28,10 +29,15 @@ subscribe() {  # topic queue
 make_queue analytics-events
 make_queue validation-events
 make_queue gateway-events
+make_queue documents-events
 
 subscribe prices-updated analytics-events
 subscribe fundamentals-updated analytics-events
 subscribe metrics-computed validation-events
 subscribe validation-completed gateway-events
+subscribe document-uploaded documents-events
+
+# uploaded PDFs (KMS-encrypted bucket on AWS; plain bucket in LocalStack)
+awslocal s3 mb s3://documents --region "$REGION" >/dev/null
 
 echo "localstack: topics and queues ready"

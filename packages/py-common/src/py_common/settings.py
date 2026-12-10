@@ -29,6 +29,9 @@ class ServiceSettings(BaseSettings):
     db_secret_arn: str | None = None
     db_schema: str | None = None
     aws_region: str | None = None
+    aws_endpoint_url: str | None = None          # LocalStack locally; unset on AWS
+    sns_topic_arn_prefix: str | None = None      # e.g. arn:aws:sns:<region>:<account>:  (+ event type)
+    outbox_relay_interval_s: float = 2.0
 
     redis_url: str | None = None
 

@@ -311,6 +311,8 @@ Panels reference metric ids only; the frontend fetches values from the API — t
 
 ## Frontend & UI
 
+> **Superseded in detail by [FRONTEND_SPEC.md](FRONTEND_SPEC.md)** — tokens, components, motion, screens and budgets there win wherever they differ from this summary.
+
 Goal: the best-looking financial analytics UI in the industry — think Linear's polish, Stripe's clarity and a Bloomberg terminal's density, with fluid motion everywhere. Dark theme first, light theme equally polished.
 
 ### Stack (latest stable versions)
@@ -392,6 +394,7 @@ Infrastructure as code with AWS CDK (Python). Separate `dev` and `prod` stacks. 
 3. **Agent service** — tools calling the services; correct text answers to a test set of prompts; streamed progress events.
    - **R1–R6 — Document intelligence (agentic RAG)** — see [RAG_SPEC.md](RAG_SPEC.md); runs after phase 3.
 4. **Design system + frontend** — `packages/ui` tokens and components in Storybook, then Home and Analysis workspace with the signature motion moments; dashboard service and spec rendering.
+   - Built as phases **F1–F6** of [FRONTEND_SPEC.md](FRONTEND_SPEC.md).
 5. **Filings + narrative + remaining screens** — agent explains *why* numbers moved; Company detail, Compare, Saved analyses, Data quality explorer.
 6. **AWS hardening** — CDK stacks (ECS per service, RDS Multi-AZ + Proxy, SNS/SQS, Cognito, Secrets Manager), dashboards and alarms, cost limits, 50-question evaluation set rerun on every change.
 
